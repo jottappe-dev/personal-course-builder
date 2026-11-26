@@ -1,8 +1,8 @@
 """
 Utilitario reutilizavel da skill personal-course-builder.
-1. search-yt: Busca videos no YouTube e valida via oEmbed (zero IDs inventados).
+1. search-yt: Busca videos no YouTube, extrai data/duracao/views e valida via oEmbed.
 2. download-yt: Baixa videos validados em MP4 (minimo 720p; opcoes 720p, 1080p ou best).
-3. download-pdfs: Baixa PDFs/normas publicas validando magic bytes %PDF-.
+3. download-pdfs: Baixa PDFs/normas publicas validando magic bytes %PDF- e reportando datas.
 """
 
 import argparse
@@ -45,8 +45,72 @@ FORMAT_BY_QUALITY = {
 }
 
 
-def cmd_search_yt(query: str, max_results: int) -> int:
+def parse_age_years(published_text: str) -> float | None:
+    if not published_text:
+        return None
+    s = published_text.lower()
+    m = re.search(r"(\d+)\s+(ano|anos|year|years|m[eê]s|meses|month|months|semana|semanas|week|weeks|dia|dias|day|days|hora|horas|hour|hours|minuto|minutos|minute|minutes)", s)
+    if not m:
+        return None
+    n = int(m.group(1))
+    unit = m.group(2)
+    if unit.startswith(("ano", "year")):
+        return float(n)
+    if unit.startswith(("m",)):
+        return round(n / 12.0, 2)
+    if unit.startswith(("semana", "week")):
+        return round(n / 52.0, 2)
+    if unit.startswith(("dia", "day")):
+        return round(n / 365.0, 2)
+    return 0.0
+
+
+def extract_yt_candidates(html: str) -> list[dict]:
+    candidates = []
+    seen = set()
+    m = re.search(r"var ytInitialData\s*=\s*(\{.*?\});</script>", html)
+    if m:
+        try:
+            data = json.loads(m.group(1))
+            stack = [data]
+            while stack:
+                node = stack.pop()
+                if isinstance(node, dict):
+                    if "videoRenderer" in node:
+                        v = node["videoRenderer"]
+                        vid = v.get("videoId")
+                        if vid and vid not in seen:
+                            seen.add(vid)
+                            published = v.get("publishedTimeText", {}).get("simpleText", "")
+                            candidates.append(
+                                {
+                                    "id": vid,
+                                    "published": published,
+                                    "age_years": parse_age_years(published),
+                                    "duration": v.get("lengthText", {}).get("simpleText", ""),
+                                    "views": v.get("viewCountText", {}).get("simpleText", ""),
+                                }
+                            )
+                    else:
+                        stack.extend(node.values())
+                elif isinstance(node, list):
+                    stack.extend(node)
+        except Exception:
+            candidates = []
+            seen.clear()
+
+    if not candidates:
+        for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html):
+            if vid not in seen:
+                seen.add(vid)
+                candidates.append({"id": vid, "published": "", "age_years": None, "duration": "", "views": ""})
+    return candidates
+
+
+def cmd_search_yt(query: str, max_results: int, max_age_years: float | None, this_year: bool) -> int:
     url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(query)}"
+    if this_year:
+        url += "&sp=EgIIBQ%253D%253D"
     req = urllib.request.Request(
         url,
         headers={
@@ -61,16 +125,18 @@ def cmd_search_yt(query: str, max_results: int) -> int:
         print(json.dumps({"error": f"Falha ao buscar no YouTube: {exc}"}, ensure_ascii=False))
         return 1
 
-    raw_ids = re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html)
-    unique_ids = []
-    for vid in raw_ids:
-        if vid not in unique_ids:
-            unique_ids.append(vid)
+    candidates = extract_yt_candidates(html)
+    if max_age_years is not None:
+        candidates = [
+            c for c in candidates
+            if c["age_years"] is None or c["age_years"] <= max_age_years
+        ]
 
     verified = []
-    for vid in unique_ids:
+    for cand in candidates:
         if len(verified) >= max_results:
             break
+        vid = cand["id"]
         oembed_url = (
             f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={vid}&format=json"
         )
@@ -83,13 +149,27 @@ def cmd_search_yt(query: str, max_results: int) -> int:
                         "id": vid,
                         "title": odata.get("title", ""),
                         "author": odata.get("author_name", ""),
+                        "published": cand["published"],
+                        "duration": cand["duration"],
+                        "views": cand["views"],
                         "url": f"https://www.youtube.com/watch?v={vid}",
                     }
                 )
         except Exception:
             continue
 
-    print(json.dumps({"query": query, "results": verified}, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "query": query,
+                "this_year_only": this_year,
+                "max_age_years": max_age_years,
+                "results": verified,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -221,6 +301,17 @@ def cmd_download_yt(manifest_path: str, out_dir: str, quality: str) -> int:
     return 1 if failures else 0
 
 
+def extract_pdf_year(data: bytes) -> int | None:
+    sample = data[:65536] + data[-65536:]
+    for pat in (rb"/ModDate\s*\(D:(\d{4})", rb"/CreationDate\s*\(D:(\d{4})"):
+        m = re.search(pat, sample)
+        if m:
+            year = int(m.group(1))
+            if 1990 <= year <= 2100:
+                return year
+    return None
+
+
 def cmd_download_pdfs(manifest_path: str, out_dir: str) -> int:
     os.makedirs(out_dir, exist_ok=True)
     with open(manifest_path, "r", encoding="utf-8") as f:
@@ -238,6 +329,7 @@ def cmd_download_pdfs(manifest_path: str, out_dir: str) -> int:
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
+                last_modified = resp.headers.get("Last-Modified", "")
                 data = resp.read()
             if not data.startswith(b"%PDF-"):
                 print(f"[REJEITADO] {filename}: conteudo retornado nao e um PDF valido (sem assinatura %PDF-).")
@@ -246,8 +338,17 @@ def cmd_download_pdfs(manifest_path: str, out_dir: str) -> int:
             with open(dest, "wb") as out:
                 out.write(data)
             size_kb = round(len(data) / 1024, 1)
-            print(f"[OK] {filename} ({size_kb} KB)")
-            report.append({"filename": filename, "status": "ok", "size_kb": size_kb})
+            pdf_year = extract_pdf_year(data)
+            print(f"[OK] {filename} ({size_kb} KB{f', ano PDF {pdf_year}' if pdf_year else ''})")
+            report.append(
+                {
+                    "filename": filename,
+                    "status": "ok",
+                    "size_kb": size_kb,
+                    "pdf_year": pdf_year,
+                    "last_modified": last_modified or None,
+                }
+            )
         except Exception as exc:
             print(f"[ERRO] Falha ao baixar {filename}: {exc}")
             report.append({"filename": filename, "status": "failed", "error": str(exc)})
@@ -264,6 +365,17 @@ def main() -> int:
     p_search = sub.add_parser("search-yt", help="Buscar e validar videos no YouTube")
     p_search.add_argument("--query", required=True)
     p_search.add_argument("--max", type=int, default=6)
+    p_search.add_argument(
+        "--max-age-years",
+        type=float,
+        default=None,
+        help="Filtrar videos publicados ha no maximo N anos (ex.: 2)",
+    )
+    p_search.add_argument(
+        "--this-year",
+        action="store_true",
+        help="Aplicar filtro do YouTube para videos publicados no ultimo ano",
+    )
 
     p_dl_yt = sub.add_parser("download-yt", help="Baixar videos validados de um JSON manifest")
     p_dl_yt.add_argument("--manifest", required=True)
@@ -287,7 +399,7 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.command == "search-yt":
-        return cmd_search_yt(args.query, args.max)
+        return cmd_search_yt(args.query, args.max, args.max_age_years, args.this_year)
     if args.command == "download-yt":
         quality = resolve_quality(args.quality, args.max_height)
         return cmd_download_yt(args.manifest, args.out_dir, quality)

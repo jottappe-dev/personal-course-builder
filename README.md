@@ -37,8 +37,8 @@ Você diz o que quer aprender. A skill entrevista você, desenha a grade curricu
 
 - **Entrevista guiada** (11 perguntas objetivas) para mapear tema, nível, objetivo, idioma, estilo de aprendizado, disponibilidade, download vs. indexação dos vídeos e qualidade mínima (a partir de 720p).
 - **Desenho curricular** calibrado para o tempo disponível, de 30 minutos por dia a trilhas intensivas.
-- **Curadoria real de vídeos** do YouTube, validados via `oembed` antes de entrarem no curso.
-- **Biblioteca de PDFs públicos** (normas, manuais, guias, leis), validados por assinatura `%PDF-` e lidos dentro da própria plataforma.
+- **Curadoria real e atualizada de vídeos:** busca no YouTube via `oembed` exibindo data de publicação, duração e visualizações, com filtro por idade máxima (`--max-age-years` / `--this-year`) para evitar conteúdo defasado.
+- **Biblioteca de PDFs públicos vigentes:** busca normas, manuais e guias na edição mais recente da fonte oficial, valida pela assinatura `%PDF-`, registra `pdf_year` e `last_modified` e permite leitura dentro da própria plataforma.
 - **Interface limpa de sala de aula**, 100% offline (sem CDN externo), clara por padrão com alternância discreta para modo escuro e cor de destaque por área.
 - **Salvamento automático em disco (`progresso.json`)** — lembra a última aula aberta, o segundo exato do vídeo, notas de provas, laboratórios e anotações sem precisar de botão de backup.
 - **Laboratórios práticos** locais com comando absoluto pronto para copiar e colar em qualquer terminal.
@@ -126,8 +126,8 @@ Cada curso gerado segue esta estrutura:
 Ferramentas em Python sem dependências externas (o `yt-dlp` é instalado via `pip` quando necessário; o `download-yt` usa `ffmpeg`/`ffprobe` no `PATH`).
 
 ```bash
-# 1. Buscar vídeos reais e validados via oEmbed
-python scripts/fetch_course_media.py search-yt --query "introdução a drenagem rodoviária" --max 6
+# 1. Buscar vídeos reais, recentes e validados via oEmbed
+python scripts/fetch_course_media.py search-yt --query "introdução a drenagem rodoviária" --max-age-years 2 --max 6
 
 # 2. Baixar vídeos (qualidade: 720p [padrão mínimo], 1080p ou best)
 python scripts/fetch_course_media.py download-yt --manifest videos_manifest.json --out-dir meu_curso/videos --quality 1080p
@@ -177,8 +177,9 @@ A cor de destaque se adapta automaticamente ao domínio do curso (`#2563eb` azul
 
 1. **Entrevista primeiro, construção depois.** Nada de adivinhar ritmo, idioma, qualidade ou formato de vídeo.
 2. **Zero alucinação de mídia.** Vídeo só entra após passar no `oembed`, e PDF só se começar com `%PDF-`.
-3. **Apenas conteúdo público e autorizado.** Fontes governamentais, acadêmicas abertas, órgãos normativos de acesso livre e documentação oficial gratuita. **Nunca** material pirateado.
-4. **Entrega sem atrito.** Tudo pronto na pasta escolhida, com comandos copiáveis e salvamento local automático.
+3. **Atualidade obrigatória.** Conteúdos são verificados na web no ano corrente; vídeos dinâmicos passam por filtro de idade e PDFs priorizam sempre a edição vigente na fonte oficial.
+4. **Apenas conteúdo público e autorizado.** Fontes governamentais, acadêmicas abertas, órgãos normativos de acesso livre e documentação oficial gratuita. **Nunca** material pirateado.
+5. **Entrega sem atrito.** Tudo pronto na pasta escolhida, com comandos copiáveis e salvamento local automático.
 
 > [!NOTE]
 > O download de vídeos do YouTube é destinado exclusivamente a **uso pessoal e offline**. Respeite os termos de uso do YouTube e os direitos autorais dos criadores. Não redistribua os vídeos baixados.
