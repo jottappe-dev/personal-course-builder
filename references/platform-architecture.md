@@ -1,6 +1,6 @@
 # Arquitetura Padrão da Plataforma de Estudos
 
-Todo curso pessoal gerado por esta skill deve seguir uma estrutura previsível, limpa e 100% funcional localmente, adaptando identidade visual, terminologia e laboratórios ao domínio escolhido pelo aluno.
+A plataforma é montada a partir do template fixo em `assets/template/` e montada pelo script `scripts/build_course.py`, que combina os arquivos do template com o `course-data.js` gerado a partir das respostas do aluno.
 
 ---
 
@@ -8,69 +8,140 @@ Todo curso pessoal gerado por esta skill deve seguir uma estrutura previsível, 
 
 ```text
 <pasta_do_curso>/
-├── index.html                  # SPA completa e autossuficiente (HTML5 + Tailwind + JS)
-├── server.py                   # Servidor HTTP local (evita Erro 153 do YouTube e serve PDFs/vídeos)
-├── iniciar_plataforma.bat      # Launcher 1-clique para Windows (abre navegador + menu de labs)
+├── index.html                  # SPA limpa e offline (CSS próprio + JS + SVG inline)
+├── course-data.js              # Dados completos do curso (window.COURSE = {...})
+├── server.py                   # Servidor HTTP local (porta 8000-8019, Range 206, API de progresso)
+├── iniciar_plataforma.bat      # Launcher 1-clique para Windows
+├── progresso.json              # Criado automaticamente ao estudar (estado + segundo do vídeo)
 ├── README.md                   # Mapa do curso, cronograma semanal e instruções
-├── videos/                     # Vídeos baixados em MP4 (m1_l1.mp4, m1_l2.mp4...) [se modo local]
-├── docs_normas/                # PDFs públicos baixados (normas, manuais, guias) [se ativado]
-└── labs/                       # Atividades práticas, datasets, scripts ou simuladores do tema
+├── videos/                     # Vídeos MP4 (m1_l1.mp4, ...) [se videoMode === "local"]
+├── docs_normas/                # PDFs públicos validados [se ativado]
+└── labs/                       # Atividades práticas, datasets, scripts do tema [se ativado]
 ```
 
 ---
 
-## 2. Componentes Obrigatórios do `index.html`
+## 2. Princípios Visuais e de UX (`assets/template/index.html`)
 
-### A. Cabeçalho e Estado do Aluno
-- **Identidade do Tema:** Nome do curso e subtítulo alinhados à área (ex.: *Engenharia Civil DNIT*, *OffSec Academy*, *Fluência em Inglês*, *Direito Constitucional*, *Finanças Quantitativas*).
-- **Barra de XP & Patentes (Condicional):** Exibida quando o usuário escolher modo com progressão ou gamificação; ocultada ou simplificada para barra de porcentagem `% concluída` no modo minimalista.
-- **Botões Globais:**
-  - **Cronograma:** Modal ou painel mostrando a distribuição das aulas de acordo com a disponibilidade semanal escolhida pelo usuário.
-  - **Biblioteca de Normas / PDFs:** Acesso rápido à pasta `docs_normas/` (se ativada).
-  - **Sandbox / Bloco de Notas:** Terminal simulado, editor de notas ou área de rascunho prática contextualizada ao assunto.
-  - **Backup (JSON):** Exportar e importar progresso (`localStorage`) + botão de reset com confirmação.
-
-### B. Navegação Lateral de Módulos
-- Lista ordenada de módulos.
-- **Lógica de Desbloqueio Dinâmica:**
-  - Se `progressionMode === 'locked_hybrid'`: próximo módulo só abre após aprovação na prova (`>= cutoff%`) **e/ou** conclusão do desafio prático.
-  - Se `progressionMode === 'locked_quiz'`: próximo módulo abre após aprovação na prova.
-  - Se `progressionMode === 'free_gamified'` ou `'checklist'`: todos os módulos iniciam desbloqueados.
-
-### C. Player Híbrido Sem Falhas
-- **Player Primário Local (`<video controls>`):** Carrega `videos/m{mod}_l{lesson}.mp4` quando baixado localmente. Inclui botões rápidos de velocidade (`1x`, `1.25x`, `1.5x`, `2x`). Funciona tanto em `file://` quanto em `http://localhost:8000`.
-- **Fallback YouTube Embed (`<iframe>`):** Inclui `referrerpolicy="strict-origin-when-cross-origin"` e parâmetro `&origin=...` quando servido via HTTP, além de botão externo direto *"Abrir no YouTube"*.
-- **Alternador Inteligente:** Se o vídeo local não existir no modo streaming, ativa o YouTube Embed automaticamente sem erro quebrado na tela.
-
-### D. Painel Lateral da Aula (Sem Enrolação)
-1. **Resumo Técnico Objetivo:** 3 a 5 bullet points diretos com o núcleo da aula.
-2. **Cheat Sheet / Pontos-Chave:** Comandos, fórmulas, artigos de lei, vocabulário ou passos copiáveis com 1 clique.
-3. **Leitura Complementar (Normas/PDFs do Módulo):** Links diretos para os PDFs daquele módulo em `docs_normas/` (abrindo em nova aba ou modal leitor `<embed>` / `<iframe>`).
-
-### E. Motor de Avaliação & Prática (Adaptado ao Perfil)
-- **Prova do Módulo:** Questões de múltipla escolha bem elaboradas com nota de corte configurável (padrão 80%) e explicação detalhada exibida após o envio (mostrando *por que* cada opção está certa ou errada).
-- **Desafio Prático:**
-  - Para áreas tech/segurança/programação: submissão de `FLAG{...}` ou saída calculada do script/lab.
-  - Para áreas não-tech (ex.: engenharia, direito, idiomas, finanças): resolução de estudo de caso numérico, cálculo normativo, tradução ou resposta-chave validada automaticamente (case-insensitive / normalizada).
+1. **Sala de Aula Clara (padrão) + Modo Escuro discreto:**
+   - Canvas claro limpo (`#ffffff` / `#f6f7f9`) com foco no vídeo em 16:9 e lista lateral de módulos à direita.
+   - Botão discreto de alternância claro/escuro no canto superior direito (`localStorage` `pcb:theme`).
+   - **Sem dependências externas:** zero Tailwind CDN, zero Google Fonts obrigatórias — abre exatamente igual com ou sem internet.
+   - **Zero AI Slop:** zero emojis na interface, zero chips falsos de telemetria (`Online`, `XP`, `Patentes` decorativos) e zero botão de "Backup".
+2. **Cor de destaque por área (`accent`):**
+   - `tech` / `ia` / `seguranca` / `programacao`: `#2563eb` (Azul)
+   - `engenharia` / `arquitetura` / `exatas`: `#0f766e` (Verde-petróleo)
+   - `direito` / `humanas`: `#881337` (Vinho)
+   - `financas` / `negocios`: `#b45309` (Âmbar)
+   - `idiomas`: `#4f46e5` (Índigo)
+   - `saude` / `biologicas`: `#047857` (Esmeralda)
+   - `design` / `musica` / `arte`: `#be185d` (Magenta)
 
 ---
 
-## 3. Adaptação Estética por Domínio
+## 3. Salvamento Automático e Retomada Exata
 
-Escolha uma paleta coerente no Tailwind config do `index.html`:
-- **Tecnologia / Hacking / IA:** `Terminal Pro` (`#030712` fundo, acentos `#06b6d4` ciano e `#10b981` verde).
-- **Engenharia / Arquitetura / Exatas:** `Blueprint Técnico` (`#0b1320` azul-marinho profundo, acentos `#38bdf8` azul técnico e `#f59e0b` âmbar).
-- **Direito / Negócios / Idiomas / Humanas:** `Acadêmico Clean Dark/Slate` (`#0f172a` ardósia, acentos `#818cf8` índigo e `#fbbf24` dourado).
-- **Design / Criatividade / Música:** `Studio Criativo` (`#09090b` grafite, acentos `#ec4899` magenta e `#a855f7` roxo).
+- **Dupla persistência sem botão de Backup:**
+  - `server.py` expõe `GET /api/progress` e `POST /api/progress`, gravando atomicamente em `progresso.json` na pasta do curso (assim o progresso sobrevive à troca de porta, de navegador ou limpeza de cache).
+  - `localStorage` (`pcb:<course.id>`) atua como espelho automático (e fallback quando aberto em `file://`).
+  - O cabeçalho exibe apenas um indicador discreto `Salvo`. A opção de recomeçar do zero fica no rodapé do modal de Cronograma.
+- **Retomada do vídeo:**
+  - Grava `S.pos[lesson.key] = { t, d }` a cada 1 segundo durante a reprodução, ao pausar e no `pagehide`/`visibilitychange` (com `keepalive: true`).
+  - `server.py` implementa HTTP `206 Partial Content` (`Accept-Ranges: bytes`) para que `<video>` local faça seek imediato para o segundo salvo ao reabrir a página.
+  - Ao abrir, a plataforma carrega direto a última aula acessada (`S.last`), posiciona o vídeo no segundo salvo e exibe um aviso discreto com o botão *"Começar do início"*.
+  - Aos 92% de duração, marca a aula como concluída automaticamente.
 
 ---
 
-## 4. Servidor Local (`server.py`) & Launcher (`iniciar_plataforma.bat`)
+## 4. Comandos de Laboratório Prontos para Colar
 
-Sempre crie `server.py` na raiz do curso com:
-- `Referrer-Policy: strict-origin-when-cross-origin`
-- `Access-Control-Allow-Origin: *`
-- Fallback de porta (`8000` até `8009`) caso a porta `8000` esteja ocupada por outro curso!
-- Abertura automática do navegador (`webbrowser.open(url)`).
+- Em cada módulo com laboratório em script local (`lab.script`, ex.: `"labs/lab01_ml_do_zero.py"`):
+  - `build_course.py` grava `courseRoot` e `pythonCmd` em `course-data.js`, e `server.py` também fornece os valores atualizados em `GET /api/info`.
+  - A aba **Laboratório** monta automaticamente o comando completo entre aspas:
+    `python "C:\caminho\completo\do\curso\labs\lab01_ml_do_zero.py"`
+  - O aluno pode colar esse comando em qualquer terminal (PowerShell, CMD ou Terminal do Windows), em qualquer diretório.
+- **Regra para os scripts gerados em `labs/`:** todo script que lê arquivos auxiliares (como `.txt`, `.csv`, `.json`) **deve** resolver caminhos usando `os.path.dirname(os.path.abspath(__file__))`, nunca caminhos relativos ao diretório atual.
+- **Validação flexível de resposta (`lab.answerType`):**
+  - `"flag"`: comparação exata (ex.: `FLAG{...}`).
+  - `"text"`: comparação normalizada sem acentos, maiúsculas ou espaços extras (`lab.answers`).
+  - `"number"`: comparação numérica com tolerância configurável (`lab.tolerance`).
 
-E no `iniciar_plataforma.bat`, use `chcp 65001 > nul`, suba `python server.py` e ofereça no menu opções para iniciar os laboratórios ou abrir a pasta `docs_normas/`.
+---
+
+## 5. Schema do Arquivo `course.json` (Entrada do `build_course.py`)
+
+```jsonc
+{
+  "id": "slug-unico-do-curso",
+  "title": "Nome do Curso",
+  "subtitle": "Descrição curta do objetivo do curso",
+  "domain": "tech | engenharia | direito | financas | idiomas | saude | design",
+  "videoMode": "local | youtube",
+  "progression": {
+    "mode": "locked_hybrid | locked_quiz | free | checklist",
+    "cutoff": 80
+  },
+  "schedule": {
+    "label": "1 hora por dia · Método 15/40/5",
+    "lessonsPerSession": 1,
+    "sessionsPerWeek": 5
+  },
+  "extras": [
+    {
+      "button": "Rótulo do botão no topo (opcional)",
+      "title": "Título do modal",
+      "description": "Subtítulo opcional",
+      "icon": "milestone | book | calendar",
+      "items": [
+        { "label": "Marco ou tópico", "text": "Explicação curta" }
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": 1,
+      "title": "Título do Módulo",
+      "subtitle": "Subtítulo curto",
+      "pdfs": [
+        { "file": "norma.pdf", "title": "Título legível", "source": "Órgão / Fonte oficial" }
+      ],
+      "links": [
+        { "title": "Documentação oficial", "url": "https://...", "source": "Domínio" }
+      ],
+      "lab": {
+        "title": "Título da atividade prática",
+        "description": "O que o aluno vai fazer",
+        "steps": ["Passo 1", "Passo 2"],
+        "script": "labs/lab01_exemplo.py",
+        "answerType": "flag | text | number",
+        "answerLabel": "Rótulo do campo de resposta",
+        "placeholder": "Exemplo esperado",
+        "answers": ["FLAG{EXEMPLO}"],
+        "tolerance": 0.05
+      },
+      "lessons": [
+        {
+          "key": "m1_l1",
+          "title": "Título da aula",
+          "author": "Canal / Autor",
+          "duration": "12:30",
+          "ytId": "ID_VALIDADO_11_CHARS",
+          "description": "Contextualização opcional",
+          "summary": ["Ponto direto 1", "Ponto direto 2"],
+          "cheatSheet": "Resumo copiável em bloco monoespaçado",
+          "pdfs": [],
+          "links": []
+        }
+      ],
+      "quiz": [
+        {
+          "q": "Enunciado da questão?",
+          "options": ["Opção A", "Opção B", "Opção C", "Opção D"],
+          "correct": 1,
+          "explanation": "Por que esta é a resposta correta."
+        }
+      ]
+    }
+  ]
+}
+```
