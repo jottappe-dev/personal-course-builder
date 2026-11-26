@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Contexto de desenvolvimento (somente local)
+CONTEXT.md
+
+# Graphify (grafo de conhecimento gerado localmente)
+graphify-out/
+
+# Manifestos temporários de download
+videos_manifest.json
+pdfs_manifest.json
+*_manifest.tmp.json
+
+# Mídia e cursos gerados (podem ser muito pesados; ficam fora do repo)
+*.mp4
+*.mkv
+*.webm
+*.m4a
+*.part
+*.ytdl
+/videos/
+/docs_normas/
+/cursos/
+/output/
+
+# Segredos e configuração local
+.env
+.env.*
+*.key
+*.pem
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs e temporários
+*.log
+*.tmp
+*.bak
